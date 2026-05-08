@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     # Gemini API Configuration
-    GEMINI_API_KEY: str = "AIzaSyD4_t-gIuDJ_WkMUM0xq9kK2LC3sXpKTMc"
+    GEMINI_API_KEY: str = ""
     GEMINI_MODEL_FLASH: str = "gemini-1.5-flash"
     GEMINI_MODEL_PRO: str = "gemini-1.5-pro"
 
