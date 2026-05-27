@@ -14,7 +14,7 @@ const apiClient: AxiosInstance = axios.create({
 // 요청 인터셉터: Authorization 헤더에 Bearer 토큰 자동 주입
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("access_token");
+    const token = localStorage.getItem("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

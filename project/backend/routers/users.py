@@ -74,7 +74,7 @@ def register(request: AuthRequest, db: Session = Depends(get_db)):
         db.refresh(new_user)
         
         # JWT 토큰 생성
-        access_token = create_access_token(data={"sub": new_user.id})
+        access_token = create_access_token(data={"sub": str(new_user.id)})
         
         return TokenResponse(access_token=access_token, token_type="bearer")
     
@@ -115,7 +115,7 @@ def login(request: AuthRequest, db: Session = Depends(get_db)):
             )
         
         # JWT 토큰 생성
-        access_token = create_access_token(data={"sub": user.id})
+        access_token = create_access_token(data={"sub": str(user.id)})
         
         return TokenResponse(access_token=access_token, token_type="bearer")
     
@@ -129,7 +129,7 @@ def login(request: AuthRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/me", response_model=UserResponse)
-def get_current_user_info( ):
+def get_current_user_info(current_user: User = Depends(get_current_user)):
     """
     현재 로그인한 사용자 정보 조회
     

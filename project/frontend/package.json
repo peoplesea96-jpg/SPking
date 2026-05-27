@@ -23,7 +23,7 @@
     "vite": "^8.0.8"
   },
   "scripts": {
-    "start": "vite",
+    "start": "vite --port 3000",
     "build": "vite build",
     "preview": "vite preview"
   },

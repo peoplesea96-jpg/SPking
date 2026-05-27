@@ -1,7 +1,3 @@
-/**
- * App 컴포넌트 (메인 라우터)
- * 사이드바 + 메인 콘텐츠 레이아웃
- */
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
@@ -12,13 +8,34 @@ import Pricing from "./pages/Pricing";
 import MentorPage from "./pages/MentorPage";
 import ProjectPage from "./pages/ProjectPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+
+const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  if (!token || token === "undefined") {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+};
 
 const App: React.FC = () => {
+  const token = localStorage.getItem("token");
+  const isLoggedIn = token && token !== "undefined";
+
   return (
     <Router>
       <Routes>
-        {/* 사이드바 레이아웃이 적용되는 라우트 */}
-        <Route element={<Layout />}>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+
+        <Route
+          element={
+            <RequireAuth>
+              <Layout />
+            </RequireAuth>
+          }
+        >
           <Route path="/analyze" element={<Home />} />
           <Route path="/mentor" element={<MentorPage />} />
           <Route path="/project" element={<ProjectPage />} />
@@ -28,11 +45,8 @@ const App: React.FC = () => {
           <Route path="/pricing" element={<Pricing />} />
         </Route>
 
-        {/* 루트 경로는 /analyze로 리다이렉트 */}
-        <Route path="/" element={<Navigate to="/analyze" replace />} />
-
-        {/* 매칭되지 않는 경로도 /analyze로 리다이렉트 */}
-        <Route path="*" element={<Navigate to="/analyze" replace />} />
+        <Route path="/" element={isLoggedIn ? <Navigate to="/analyze" replace /> : <Navigate to="/login" replace />} />
+        <Route path="*" element={isLoggedIn ? <Navigate to="/analyze" replace /> : <Navigate to="/login" replace />} />
       </Routes>
     </Router>
   );

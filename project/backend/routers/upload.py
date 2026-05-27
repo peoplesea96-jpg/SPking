@@ -12,11 +12,12 @@ from db import get_db
 from core.config import settings
  
 from models.schema import User, Presentation, PresentationResponse
+from core.security import get_current_user
 
 router = APIRouter(prefix="/upload", tags=["upload"])
 
 # 허용하는 비디오 확장자
-ALLOWED_EXTENSIONS = {".mp4", ".mov", ".avi"}
+ALLOWED_EXTENSIONS = {".mp4", ".mov", ".avi", ".webm"}
 
 
 # ============================================================================
@@ -37,7 +38,8 @@ class UploadResponse(BaseModel):
 async def upload_video(
     file: UploadFile = File(...),
     presentation_type: str = Form(default="GENERAL"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     비디오 파일 업로드
@@ -73,7 +75,7 @@ async def upload_video(
             )
         
         # 3. 사용자 디렉토리 생성
-        user_dir = os.path.join(settings.UPLOAD_DIR, str(1))
+        user_dir = os.path.join(settings.UPLOAD_DIR, str(current_user.id))
         os.makedirs(user_dir, exist_ok=True)
         
         # 4. 고유한 파일명 생성 (uuid + 원본 확장자)
@@ -93,9 +95,27 @@ async def upload_video(
         async with aiofiles.open(file_path, "wb") as f:
             await f.write(contents)
         
+        # 5.1. webm 파일의 경우 OpenCV 호환성 문제 방지를 위해 mp4로 변환
+        if file_ext == ".webm":
+            import subprocess
+            mp4_path = file_path.replace('.webm', '.mp4')
+            try:
+                subprocess.run(['ffmpeg', '-i', file_path, '-y', mp4_path], capture_output=True, check=True)
+                # 변환 성공 시 기존 file_path와 file_name 업데이트
+                if os.path.exists(mp4_path):
+                    try:
+                        os.remove(file_path)
+                    except:
+                        pass
+                    file_path = mp4_path
+                    file_name = file_name.replace('.webm', '.mp4')
+                    file_ext = '.mp4'
+            except (subprocess.SubprocessError, FileNotFoundError) as e:
+                print(f"ffmpeg conversion failed: {e}. Using original webm file.")
+        
         # 6. DB에 Presentation 레코드 생성
         presentation = Presentation(
-            user_id=1,
+            user_id=current_user.id,
             title=file_name,
             video_title=os.path.splitext(file_name)[0],
             video_path=file_path,

@@ -1,69 +1,28 @@
-# Environment variables
+# 환경변수 (절대 GitHub에 올리면 안 됨)
 .env
 .env.local
-.env.*.local
+.env.production
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-pip-wheel-metadata/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# Virtual environments
+# Python 가상환경
 venv/
-ENV/
-env/
-.venv
+__pycache__/
+*.pyc
+*.pyo
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
+# 업로드된 영상 파일
+uploads/
 
-# Database
+# 데이터베이스
 *.db
-*.sqlite
 *.sqlite3
 
-# Uploads
-uploads/
-!uploads/.gitkeep
+# IDE 설정
+.vscode/
+.idea/
 
-# Logs
-*.log
-*.log.*
-logs/
-
-# Docker
-docker-compose.override.yml
-
-# OS
+# OS 파일
+.DS_Store
 Thumbs.db
 
-# Project specific
-project/.venv/
-project/backend/.env
-project/frontend/node_modules/
-node_modules/
+# 로그
+*.log

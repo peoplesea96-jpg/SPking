@@ -1,0 +1,28 @@
+# 환경변수 (절대 GitHub에 올리면 안 됨)
+.env
+.env.local
+.env.production
+
+# Python 가상환경
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 업로드된 영상 파일
+uploads/
+
+# 데이터베이스
+*.db
+*.sqlite3
+
+# IDE 설정
+.vscode/
+.idea/
+
+# OS 파일
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from db import get_db
+from core.security import get_current_user
 from models.schema import (
     User, Presentation, AnalysisResult, Project,
     ProjectCreateRequest, ProjectResponse, ProjectDetailResponse,
@@ -19,10 +20,11 @@ class AddPresentationRequest(BaseModel):
 @router.post("/create", response_model=ProjectResponse)
 def create_project(
     req: ProjectCreateRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     project = Project(
-        user_id=1,
+        user_id=current_user.id,
         name=req.name,
         description=req.description,
         mentor_id=req.mentor_id
@@ -33,8 +35,8 @@ def create_project(
     return project
 
 @router.get("/list", response_model=List[ProjectResponse])
-def get_projects(db: Session = Depends(get_db)):
-    projects = db.query(Project).filter(Project.user_id == 1).order_by(Project.created_at.desc()).all()
+def get_projects(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    projects = db.query(Project).filter(Project.user_id == current_user.id).order_by(Project.created_at.desc()).all()
     
     result = []
     for p in projects:
@@ -70,15 +72,15 @@ def get_projects(db: Session = Depends(get_db)):
     return result
 
 @router.get("/{id}", response_model=ProjectDetailResponse)
-def get_project_detail(id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == id, Project.user_id == 1).first()
+def get_project_detail(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    project = db.query(Project).filter(Project.id == id, Project.user_id == current_user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
     return project
 
 @router.delete("/{id}")
-def delete_project(id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == id, Project.user_id == 1).first()
+def delete_project(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    project = db.query(Project).filter(Project.id == id, Project.user_id == current_user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
     
@@ -91,16 +93,17 @@ def delete_project(id: int, db: Session = Depends(get_db)):
 def add_presentations_to_project(
     id: int,
     req: AddPresentationRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == id, Project.user_id == 1).first()
+    project = db.query(Project).filter(Project.id == id, Project.user_id == current_user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
     
     for pres_id in req.presentation_ids:
         presentation = db.query(Presentation).filter(
             Presentation.id == pres_id, 
-            Presentation.user_id == 1
+            Presentation.user_id == current_user.id
         ).first()
         
         if presentation and presentation.status == "done":
@@ -113,12 +116,13 @@ def add_presentations_to_project(
 def remove_presentation_from_project(
     id: int,
     pid: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     presentation = db.query(Presentation).filter(
         Presentation.id == pid,
         Presentation.project_id == id,
-        Presentation.user_id == 1
+        Presentation.user_id == current_user.id
     ).first()
     
     if not presentation:
@@ -129,8 +133,8 @@ def remove_presentation_from_project(
     return {"message": "발표가 프로젝트에서 제외되었습니다."}
 
 @router.get("/{id}/trend", response_model=ProjectTrendResponse)
-def get_project_trend(id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == id, Project.user_id == 1).first()
+def get_project_trend(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    project = db.query(Project).filter(Project.id == id, Project.user_id == current_user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
         

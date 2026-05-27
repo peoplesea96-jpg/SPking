@@ -16,6 +16,7 @@ from core.youtube import (
     WARN_DURATION_SEC,
 )
 from models.schema import User, Presentation
+from core.security import get_current_user
 from routers.analysis import run_full_analysis
 
 router = APIRouter()
@@ -97,7 +98,8 @@ async def get_youtube_info(
 @router.post("/download")
 def download_youtube_video(
     request: YoutubeDownloadRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     YouTube 영상을 다운로드하고 DB에 Presentation 레코드를 생성한다.
@@ -124,7 +126,7 @@ def download_youtube_video(
                 }
             )
 
-        download_result = download_video(request.url, 1)
+        download_result = download_video(request.url, current_user.id)
         if not download_result:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -132,7 +134,7 @@ def download_youtube_video(
             )
 
         presentation = Presentation(
-            user_id=1,
+            user_id=current_user.id,
             title=download_result["title"],
             video_title=download_result["title"],
             video_path=download_result["video_path"],
@@ -171,7 +173,8 @@ def download_youtube_video(
 def download_and_analyze_youtube_video(
     request: YoutubeDownloadRequest,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     다운로드와 분석을 한 번에 실행한다.
@@ -198,7 +201,7 @@ def download_and_analyze_youtube_video(
                 }
             )
 
-        download_result = download_video(request.url, 1)
+        download_result = download_video(request.url, current_user.id)
         if not download_result:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -206,7 +209,7 @@ def download_and_analyze_youtube_video(
             )
 
         presentation = Presentation(
-            user_id=1,
+            user_id=current_user.id,
             title=download_result["title"],
             video_title=download_result["title"],
             video_path=download_result["video_path"],

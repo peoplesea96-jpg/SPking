@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from db import get_db
  
 from models.schema import User, Presentation, AnalysisResult
+from core.security import get_current_user
 
 router = APIRouter(prefix="/report", tags=["report"])
 
@@ -14,7 +15,8 @@ router = APIRouter(prefix="/report", tags=["report"])
 @router.get("/{presentation_id}")
 def get_report(
     presentation_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     발표 분석 리포??조회
@@ -42,7 +44,7 @@ def get_report(
                 detail="발표�?찾을 ???�습?�다."
             )
         
-        if presentation.user_id !=  1:
+        if presentation.user_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="??발표???�???�근 권한???�습?�다."
@@ -155,7 +157,8 @@ def get_report(
 
 @router.get("/")
 def get_history(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     ?�재 ?�용?�의 발표 ?�력 조회
@@ -170,7 +173,7 @@ def get_history(
     try:
         # ?�재 ?��???Presentation ?�체 조회 (최신??
         presentations = db.query(Presentation).filter(
-            Presentation.user_id ==  1
+            Presentation.user_id == current_user.id
         ).order_by(Presentation.created_at.desc()).all()
         
         history = []

@@ -3,9 +3,9 @@ from sqlalchemy.orm import Session
 from typing import List, Dict, Any
 
 from db import get_db
+from core.security import get_current_user
 from models.schema import User, Presentation, AnalysisResult, Mentor, Comparison
 from models.schema import MentorCreateRequest, MentorResponse, ComparisonCreateRequest, ComparisonResponse
-from routers.users import get_current_user
 
 router = APIRouter(prefix="/mentor", tags=["Mentor"])
 
@@ -14,8 +14,10 @@ import traceback
 @router.post("/register", response_model=MentorResponse)
 def register_mentor(
     req: MentorCreateRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+    
     """
     분석이 완료된 내 발표를 멘토(비교 대상)로 등록
     """
@@ -36,7 +38,7 @@ def register_mentor(
         emotion_score = analysis.total_score if analysis.total_score else 80
 
         mentor = Mentor(
-            user_id=1,
+            user_id=current_user.id,
             name=req.name,
             presentation_id=req.presentation_id,
             gaze_score=analysis.gaze_score,
@@ -59,19 +61,21 @@ def register_mentor(
 
 @router.get("/list", response_model=List[MentorResponse])
 def get_mentors(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     내가 등록한 멘토 목록 조회
     """
-    mentors = db.query(Mentor).filter(Mentor.user_id == 1).all()
+    mentors = db.query(Mentor).filter(Mentor.user_id == current_user.id).all()
     return mentors
 
 
 @router.post("/compare", response_model=ComparisonResponse)
 def compare_mentor(
     req: ComparisonCreateRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     멘토와 나의 발표 비교
@@ -81,7 +85,7 @@ def compare_mentor(
         raise HTTPException(status_code=404, detail="멘토를 찾을 수 없습니다.")
     
     my_pres = db.query(Presentation).filter(Presentation.id == req.my_presentation_id).first()
-    if not my_pres or my_pres.user_id != 1:
+    if not my_pres or my_pres.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="나의 발표를 찾을 수 없거나 권한이 없습니다.")
     if my_pres.status != "done":
         raise HTTPException(status_code=400, detail="분석이 완료된 발표만 비교할 수 있습니다.")
@@ -132,7 +136,7 @@ def compare_mentor(
         comment = f"멘토 '{mentor.name}'의 자세와 스피치를 조금 더 참고해보세요."
 
     comparison = Comparison(
-        user_id=1,
+        user_id=current_user.id,
         mentor_id=req.mentor_id,
         my_presentation_id=req.my_presentation_id,
         comparison_data=comparison_data,
@@ -148,12 +152,13 @@ def compare_mentor(
 @router.get("/compare/{id}", response_model=ComparisonResponse)
 def get_comparison(
     id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     특정 비교 결과 조회
     """
-    comparison = db.query(Comparison).filter(Comparison.id == id, Comparison.user_id == 1).first()
+    comparison = db.query(Comparison).filter(Comparison.id == id, Comparison.user_id == current_user.id).first()
     if not comparison:
         raise HTTPException(status_code=404, detail="비교 결과를 찾을 수 없거나 권한이 없습니다.")
     return comparison
@@ -162,17 +167,18 @@ def get_comparison(
 @router.delete("/{id}")
 def delete_mentor(
     id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     """
     멘토 삭제 (비교 기록도 함께 삭제)
     """
-    mentor = db.query(Mentor).filter(Mentor.id == id, Mentor.user_id == 1).first()
+    mentor = db.query(Mentor).filter(Mentor.id == id, Mentor.user_id == current_user.id).first()
     if not mentor:
         raise HTTPException(status_code=404, detail="멘토를 찾을 수 없거나 권한이 없습니다.")
     
     # 해당 멘토와 관련된 비교 기록 모두 삭제
-    db.query(Comparison).filter(Comparison.mentor_id == id).delete()
+    db.query(Comparison).filter(Comparison.mentor_id == id, Comparison.user_id == current_user.id).delete()
     
     # 멘토 삭제
     db.delete(mentor)

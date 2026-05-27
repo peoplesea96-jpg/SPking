@@ -5,9 +5,10 @@ import React, { useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { uploadVideo, startAnalysis, getYoutubeInfo, downloadAndAnalyze } from "../api/client";
 import { YoutubeInfo } from "../types";
+import WebcamRecorder from "./WebcamRecorder";
 
 const VideoUploader: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<"file" | "youtube">("file");
+  const [activeTab, setActiveTab] = useState<"file" | "youtube" | "webcam">("file");
   const [file, setFile] = useState<File | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState<string>("");
   const [youtubeInfo, setYoutubeInfo] = useState<YoutubeInfo | null>(null);
@@ -22,7 +23,7 @@ const VideoUploader: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
-  const handleTabChange = (tab: "file" | "youtube") => {
+  const handleTabChange = (tab: "file" | "youtube" | "webcam") => {
     setActiveTab(tab);
     setFile(null);
     setYoutubeUrl("");
@@ -209,11 +210,23 @@ const VideoUploader: React.FC = () => {
         >
           ▶ 유튜브 URL
         </button>
+        <button
+          onClick={() => handleTabChange("webcam")}
+          className={`px-6 py-3 font-medium transition-colors rounded-t-lg ${
+            activeTab === "webcam"
+              ? "bg-teal text-white border-b-2 border-teal"
+              : "bg-slate text-mgray hover:text-white hover:bg-slate-600"
+          }`}
+        >
+          🎥 웹캠 녹화
+        </button>
       </div>
 
       {/* 탭 내용 */}
       <div className="bg-navy rounded-lg p-6 border border-slate-600">
-        {activeTab === "file" ? (
+        {activeTab === "webcam" ? (
+          <WebcamRecorder />
+        ) : activeTab === "file" ? (
           /* 파일 업로드 탭 */
           <div
             className="border-2 border-dashed border-slate-500 rounded-lg p-8 text-center transition-colors hover:border-teal cursor-pointer"
@@ -355,7 +368,8 @@ const VideoUploader: React.FC = () => {
         )}
 
         {/* 공통: 발표 유형 선택 */}
-        <div className="mt-6 space-y-4">
+        {activeTab !== "webcam" && (
+          <div className="mt-6 space-y-4">
           <div className="text-white font-medium">발표 유형</div>
           <select
             value={presType}
@@ -367,8 +381,10 @@ const VideoUploader: React.FC = () => {
             <option value="STAGE" title="청중 앞에서 하는 발표 (강연, 데모데이 등)">무대 발표</option>
           </select>
         </div>
+        )}
 
         {/* 공통: 분석 시작 버튼 */}
+        {activeTab !== "webcam" && (
         <div className="mt-6">
           <button
             onClick={handleUpload}
@@ -421,6 +437,7 @@ const VideoUploader: React.FC = () => {
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );
