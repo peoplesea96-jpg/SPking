@@ -3,7 +3,7 @@
  * 좌측 네비게이션 메뉴
  */
 import React from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 
 interface NavItem {
   to: string;
@@ -18,13 +18,6 @@ const navItems: NavItem[] = [
 ];
 
 const Sidebar: React.FC = () => {
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    localStorage.clear();
-    navigate("/login");
-  };
-
   return (
     <aside className="sidebar">
       {/* 로고 */}
@@ -55,25 +48,6 @@ const Sidebar: React.FC = () => {
       {/* 하단 영역 */}
       <div className="sidebar-footer">
         <div className="sidebar-divider" />
-
-        {/* 로그아웃 버튼 */}
-        <button
-          onClick={handleLogout}
-          style={{
-            width: "100%",
-            padding: "10px 16px",
-            background: "transparent",
-            color: "#ef4444",
-            border: "1px solid #ef4444",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "14px",
-            marginBottom: "8px",
-          }}
-        >
-          🚪 로그아웃
-        </button>
-
         <div className="sidebar-footer-info">
           <span className="sidebar-footer-version">v1.0</span>
         </div>

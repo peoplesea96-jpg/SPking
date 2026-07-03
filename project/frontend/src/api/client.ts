@@ -2,7 +2,7 @@
  * Axios API 클라이언트
  */
 import axios, { AxiosInstance, AxiosProgressEvent } from "axios";
-import { AuthResponse, Presentation, AnalysisResult, ReportResponse, YoutubeInfo, Mentor, Comparison, Project, ProjectDetailResponse, ProjectTrendResponse } from "../types";
+import { Presentation, AnalysisResult, ReportResponse, YoutubeInfo, Mentor, Comparison, Project, ProjectDetailResponse, ProjectTrendResponse } from "../types";
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
@@ -10,18 +10,6 @@ const apiClient: AxiosInstance = axios.create({
     "Content-Type": "application/json",
   },
 });
-
-// 요청 인터셉터: Authorization 헤더에 Bearer 토큰 자동 주입
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 // 응답 인터셉터: 서버 상세 에러 추출
 apiClient.interceptors.response.use(
@@ -42,34 +30,6 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
-
-/**
- * 로그인
- */
-export const login = async (
-  email: string,
-  password: string
-): Promise<AuthResponse> => {
-  const response = await apiClient.post("/auth/login", {
-    email,
-    password,
-  });
-  return response.data;
-};
-
-/**
- * 회원가입
- */
-export const register = async (
-  email: string,
-  password: string
-): Promise<AuthResponse> => {
-  const response = await apiClient.post("/auth/register", {
-    email,
-    password,
-  });
-  return response.data;
-};
 
 /**
  * 비디오 업로드

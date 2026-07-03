@@ -6,7 +6,6 @@ from typing import Optional
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from core.config import settings
@@ -15,9 +14,6 @@ from db import get_db
 
 # Bcrypt 설정
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-# HTTP Bearer 스킴
-security = HTTPBearer()
 
 
 def hash_password(password: str) -> str:
@@ -69,34 +65,14 @@ def verify_token(token: str) -> dict:
         )
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
-) -> User:
-    """현재 로그인한 사용자 조회 (FastAPI Depends용)"""
-    try:
-        token = credentials.credentials
-        payload = verify_token(token)
-        user_id = int(payload.get("sub"))
-
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="유효하지 않은 토큰입니다."
-            )
-    except (JWTError, TypeError, ValueError) as e:
-        print(f"[DEBUG] 토큰 오류: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="유효하지 않은 토큰입니다."
-        )
-
-    user = db.query(User).filter(User.id == user_id).first()
+async def get_current_user(db: Session = Depends(get_db)) -> User:
+    """로그인 없는 기본 사용자 조회 (FastAPI Depends용)"""
+    user = db.query(User).filter(User.email == "anonymous@local").first()
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="사용자를 찾을 수 없습니다."
-        )
-
+        hashed_password = hash_password("anonymous")
+        user = User(email="anonymous@local", hashed_password=hashed_password, plan="free")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
     return user
 
