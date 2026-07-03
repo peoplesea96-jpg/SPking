@@ -123,7 +123,7 @@ def run_full_analysis(presentation_id: int, db: Session):
             except SttFailedException as e:
                 import traceback
                 stt_failed_msg = str(e)
-                print(f"[분석] ⚠ STT 실패: {stt_failed_msg}")
+                print(f"[분석] [STT 실패]: {stt_failed_msg}")
                 print(f"[분석 STT 오류 상세] {traceback.format_exc()}")
                 nlp_result = None
             except Exception as e:

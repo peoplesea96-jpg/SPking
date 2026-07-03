@@ -298,6 +298,8 @@ def _process_final_result(segments: list, transcript_text: str, pres_type: str, 
         "spm_timeline": spm_res["spm_timeline"],
         "wpm_timeline": spm_res["spm_timeline"], # 호환성 위해 추가
         "logic_score": logic_res.get("logic_score", 70),
+        "clarity_score": logic_res.get("clarity_score", 50),
+        "appropriateness_score": logic_res.get("appropriateness_score", 50),
         "sentiment": sentiment,
         "nlp_emotion": sentiment, # stats_module_jang 호환
         "sentiment_score": logic_res.get("sentiment_score", 50),
@@ -309,6 +311,9 @@ def _process_final_result(segments: list, transcript_text: str, pres_type: str, 
         "ai_comment": logic_res.get("ai_comment", "분석이 완료되었습니다."),
         "corrections": logic_res.get("corrections", []),
         "intervals": _generate_nlp_intervals(segments, spm_res["spm_timeline"], filler_res["filler_timeline"]),
+        "logic_breakdown": logic_res.get("logic_breakdown", {}),
+        "clarity_breakdown": logic_res.get("clarity_breakdown", {}),
+        "appropriateness_breakdown": logic_res.get("appropriateness_breakdown", {}),
         "error": None
     }
 
@@ -456,35 +461,48 @@ def analyze_spm(segments: list, total_min: float, pres_type: str) -> dict:
             
     return {"spm": avg_spm, "spm_timeline": spm_timeline}
 
-def evaluate_logic(transcript: str, pres_type: str, filler_count: int = 0, spm: int = 0) -> dict:
+def _split_transcript(transcript: str, chunk_size: int = 4000) -> list:
     """
-    Gemini API로 논리흐름 평가 + AI 피드백 + 문장 교정을 수행한다.
-    core/gemini_client.py의 call_json을 통일 사용.
-    실패 시 계산된 수치 기반의 폴백 코멘트를 생성.
+    대본을 문장 단위로 분할하여 chunk_size 이내의 청크 리스트를 생성.
+    마지막 청크가 500자 미만이면 직전 청크에 병합.
     """
-    print(f"[NLP] Gemini API 키 로드: {'OK' if GEMINI_API_KEY else 'MISSING'}")
+    if not transcript:
+        return []
+    
+    # 문장 종결 부호 기준으로 분할
+    sentences = re.split(r'(?<=[.?!])\s+', transcript)
+    chunks = []
+    current_chunk = []
+    current_len = 0
+    
+    for sentence in sentences:
+        s_len = len(sentence)
+        if current_len + s_len > chunk_size and current_chunk:
+            chunks.append(" ".join(current_chunk))
+            current_chunk = [sentence]
+            current_len = s_len
+        else:
+            current_chunk.append(sentence)
+            current_len += s_len
+            
+    if current_chunk:
+        chunks.append(" ".join(current_chunk))
+        
+    # 마지막 청크가 500자 미만이고 청크가 여러 개인 경우 병합
+    if len(chunks) > 1 and len(chunks[-1]) < 500:
+        chunks[-2] += " " + chunks[-1]
+        chunks.pop()
+        
+    return chunks
 
-    if GEMINI_API_KEY:
-        try:
-            from core.gemini_client import call_json, GEMINI_AVAILABLE
+def _build_logic_prompt(pres_type_label: str, script: str) -> str:
+    return f"""당신은 발표 전문 코치이자 감정 분석 전문가입니다.
+발표 유형: {pres_type_label}
 
-            if not GEMINI_AVAILABLE:
-                print("[NLP] Gemini 클라이언트 초기화 실패 — 폴백으로 전환")
-                raise RuntimeError("Gemini 클라이언트 미사용 가능")
-
-            pres_label = {
-                "interview": "면접", "academic": "학술",
-                "sales": "영업", "general": "일반",
-                "WEBCAM": "웹캠 발표", "STAGE": "무대 발표"
-            }
-
-            prompt = f"""당신은 발표 전문 코치이자 감정 분석 전문가입니다.
-발표 유형: {pres_label.get(pres_type, '일반')}
-
-아래 발표 스크립트를 분석해주세요.
+아래 발표 스크립트의 일부를 분석하여 논리적 완성도와 전달력을 평가해주세요.
 
 스크립트:
-{transcript[:4000]}
+{script}
 
 반드시 아래 JSON 스키마를 엄격히 준수하세요:
 {{
@@ -495,42 +513,327 @@ def evaluate_logic(transcript: str, pres_type: str, filler_count: int = 0, spm: 
   "sentiment_score": 0~100 사이 정수,
   "emotion_category": "POSITIVE" | "SERIOUS" | "NEGATIVE" 중 하나,
   "ai_comment": "3문장 이내의 구체적이고 실용적인 피드백. 강점과 개선점을 모두 언급하세요.",
+  "logic_breakdown": {{
+    "structure": "도입-본론-결론 구조의 완성도 평가",
+    "coherence": "문장 간 연결성의 자연스러움 평가"
+  }},
+  "clarity_breakdown": {{
+    "delivery": "전달력과 문장 표현의 명확성 평가",
+    "vocabulary": "어휘 선택 및 표현의 다양성 평가"
+  }},
+  "appropriateness_breakdown": {{
+    "audience": "청중에 맞춘 어조와 격식 수준 평가",
+    "context": "발표 상황 및 주제에 대한 적합성 평가"
+  }}
+}}
+
+출력 형식을 지키지 않고 부가적인 설명을 넣거나 JSON 구조를 변경할 경우 시스템 오류가 발생합니다. 반드시 JSON 스키마 그대로 출력하십시오.
+"""
+
+def _build_corrections_prompt(pres_type_label: str, script: str) -> str:
+    return f"""당신은 발표 문장 교정 전문가입니다.
+발표 유형: {pres_type_label}
+
+아래 발표 스크립트를 보고, 문법 오류, 어색한 표현, 구어체 중 복잡한 문장, 또는 Whisper STT 오인식으로 보이는 부분을 수정할 대상을 선정하십시오.
+
+스크립트:
+{script}
+
+반드시 아래 JSON 스키마를 엄격히 준수하세요:
+{{
   "corrections": [
-    {{"original": "교정 전 문장", "revised": "교정 후 문장", "reason": "교정 사유"}}
+    {{
+      "original": "원래 스크립트 문장 (Whisper STT 오인식 또는 구어체 어색함이 드러나는 한 문장)",
+      "revised": "교정 제안 문장 (발표에 적합하고 매끄러운 격식 있는 문장으로 교정한 내용)",
+      "reason": "교정 사유 (예: '~라고 발음이 오인식된 것으로 보여 격식 있는 용어로 변경함' 또는 '구어체 중언부언을 문맥에 맞게 축약 및 명확히 다듬음')"
+    }}
   ]
 }}
 
-corrections에는 문법 오류, 어색한 표현, 발음 오인식으로 보이는 부분을 최대 5개까지 포함하세요.
-교정할 내용이 없으면 빈 배열 []로 응답하세요."""
+최대 5개까지의 문장을 선정하여 corrections에 포함하십시오.
+교정할 문장이 없거나 발표 내용이 너무 짧은 경우 빈 배열 []로 설정하십시오.
+부가 설명 없이 순수한 JSON 결과만 반환하십시오.
+"""
 
-            print(f"[NLP] Gemini 논리평가 호출 중... (transcript 길이: {len(transcript)})")
-            result = call_json(prompt)
+def _is_invalid_repetition(text: str) -> bool:
+    """
+    무한 반복(Degeneration) 패턴이 감지되면 True를 반환합니다.
+    """
+    if not text:
+        return False
+    # 1. 1~3글자의 동일한 문자 패턴이 4회 이상 반복되는 경우 방어
+    # 예: "ㅋ. ㅋ. ㅋ. ㅋ.", "음.. 음.. 음.. 음.."
+    # 공백이나 온점 등이 있어도 매칭되도록 함
+    import re
+    pattern = r"(\b\w{1,3}\b)[\s.,?!~]*\1[\s.,?!~]*\1[\s.,?!~]*\1"
+    if re.search(pattern, text):
+        return True
+    
+    # 2. 문자의 연속 반복 (예: ㅋㅋㅋㅋㅋㅋㅋ)
+    char_pattern = r"(.)\1{5,}"
+    if re.search(char_pattern, text):
+        return True
+        
+    return False
 
-            if not result:
-                print("[NLP] Gemini 응답이 빈 dict — 폴백으로 전환")
-                raise RuntimeError("Gemini 응답 비어있음")
+def _clean_repaired_logic_result(result: dict) -> dict:
+    """
+    json-repair에 의해 복구되거나 불안정하게 온 JSON 딕셔너리의 키를 
+    기본 스키마에 맞게 정제하고, 중첩된 구조를 해제합니다.
+    """
+    if not isinstance(result, dict):
+        return {}
 
-            # 점수 범위 클램핑 및 기본값 보장
-            result["logic_score"]           = max(0, min(100, int(result.get("logic_score", 70))))
-            result["clarity_score"]         = max(0, min(100, int(result.get("clarity_score", 50))))
-            result["appropriateness_score"] = max(0, min(100, int(result.get("appropriateness_score", 50))))
-            result["sentiment_score"]       = max(0, min(100, int(result.get("sentiment_score", 50))))
+    # 1. 2중 중첩된 구조 해제 (예: {"result": {...}} 또는 {"data": {...}})
+    while len(result) == 1:
+        first_key = list(result.keys())[0]
+        if isinstance(result[first_key], dict):
+            result = result[first_key]
+        else:
+            break
 
-            result.setdefault("sentiment", "Neutral")
-            result.setdefault("emotion_category", "SERIOUS")
-            result.setdefault("ai_comment", "분석이 완료되었습니다.")
-            result.setdefault("corrections", [])
-            result.setdefault("improved_script", result.get("corrections", []))
+    # 2. 키 매핑 클렌징
+    key_mappings = {
+        "comment": "ai_comment",
+        "feedback": "ai_comment",
+        "logic": "logic_score",
+        "clarity": "clarity_score",
+        "appropriateness": "appropriateness_score",
+        "sentiment_val": "sentiment_score"
+    }
+    
+    cleaned = {}
+    for k, v in result.items():
+        mapped_key = key_mappings.get(k, k)
+        cleaned[mapped_key] = v
 
-            # emotion_category 유효성 검증
-            if result["emotion_category"] not in ("POSITIVE", "SERIOUS", "NEGATIVE"):
-                result["emotion_category"] = _classify_text_emotion(transcript)
+    return cleaned
 
-            print(f"[NLP] Gemini 평가 성공 (논리: {result['logic_score']}, "
-                  f"감정: {result['emotion_category']}, "
-                  f"ai_comment 길이: {len(result.get('ai_comment', ''))}, "
-                  f"corrections 수: {len(result.get('corrections', []))})")
-            return result
+def _normalize_logic_result(result: dict, transcript: str) -> dict:
+    """
+    논리평가 결과를 정제하고 점수 범위 클램핑 및 최저값 보정을 처리합니다.
+    """
+    cleaned = _clean_repaired_logic_result(result)
+    
+    # 1. 점수 기본값 정의
+    logic_score = cleaned.get("logic_score", 0)
+    clarity_score = cleaned.get("clarity_score", 0)
+    appropriateness_score = cleaned.get("appropriateness_score", 0)
+    sentiment_score = cleaned.get("sentiment_score", 50)
+    
+    try: logic_score = int(logic_score)
+    except: logic_score = 0
+        
+    try: clarity_score = int(clarity_score)
+    except: clarity_score = 0
+        
+    try: appropriateness_score = int(appropriateness_score)
+    except: appropriateness_score = 0
+        
+    try: sentiment_score = int(sentiment_score)
+    except: sentiment_score = 50
+
+    # 2. AI 코멘트 확인 및 점수 예외 폴백
+    # 점수가 모두 0점이지만 ai_comment가 유효하게 존재한다면 최저 50점으로 보정
+    ai_comment = cleaned.get("ai_comment", "").strip()
+    
+    has_valid_comment = (
+        ai_comment and 
+        len(ai_comment) > 10 and 
+        "분석이 완료되었습니다" not in ai_comment and
+        "네트워크 연결을 확인" not in ai_comment
+    )
+    
+    if has_valid_comment:
+        if logic_score == 0: logic_score = 50
+        if clarity_score == 0: clarity_score = 50
+        if appropriateness_score == 0: appropriateness_score = 50
+    else:
+        # ai_comment가 없으면 디폴트 코멘트 설정
+        if not ai_comment:
+            ai_comment = "분석이 완료되었습니다."
+            
+    # 3. 점수 클램핑 (0 ~ 100)
+    logic_score = max(0, min(100, logic_score))
+    clarity_score = max(0, min(100, clarity_score))
+    appropriateness_score = max(0, min(100, appropriateness_score))
+    sentiment_score = max(0, min(100, sentiment_score))
+    
+    # 4. 기타 기본값 보장
+    cleaned["logic_score"] = logic_score
+    cleaned["clarity_score"] = clarity_score
+    cleaned["appropriateness_score"] = appropriateness_score
+    cleaned["sentiment_score"] = sentiment_score
+    cleaned["ai_comment"] = ai_comment
+    
+    if "sentiment" not in cleaned:
+        cleaned["sentiment"] = "Neutral"
+    if "emotion_category" not in cleaned:
+        cleaned["emotion_category"] = "SERIOUS"
+        
+    if cleaned["emotion_category"] not in ("POSITIVE", "SERIOUS", "NEGATIVE"):
+        cleaned["emotion_category"] = _classify_text_emotion(transcript)
+        
+    return cleaned
+
+def _merge_chunk_results(chunk_results: list, transcript: str) -> dict:
+    """
+    여러 청크의 평가 결과를 평균 및 단락 연결을 통해 최종 결과로 합칩니다.
+    """
+    if not chunk_results:
+        return {
+            "logic_score": 70,
+            "clarity_score": 50,
+            "appropriateness_score": 50,
+            "sentiment": "Neutral",
+            "sentiment_score": 50,
+            "emotion_category": "SERIOUS",
+            "ai_comment": "분석이 완료되었습니다.",
+            "logic_breakdown": {},
+            "clarity_breakdown": {},
+            "appropriateness_breakdown": {}
+        }
+        
+    count = len(chunk_results)
+    
+    # 점수 평균 계산
+    logic_sum = sum(r.get("logic_score", 70) for r in chunk_results)
+    clarity_sum = sum(r.get("clarity_score", 50) for r in chunk_results)
+    approp_sum = sum(r.get("appropriateness_score", 50) for r in chunk_results)
+    sent_sum = sum(r.get("sentiment_score", 50) for r in chunk_results)
+    
+    # 코멘트 병합 (청크별로 문장이 이어지도록)
+    comments = []
+    for r in chunk_results:
+        c = r.get("ai_comment", "").strip()
+        if c and c not in comments:
+            comments.append(c)
+    
+    merged_comment = " ".join(comments)
+    if not merged_comment:
+        merged_comment = "분석이 완료되었습니다."
+        
+    # 감정 카테고리 다수결
+    from collections import Counter
+    emotions = [r.get("emotion_category", "SERIOUS") for r in chunk_results]
+    emotion_mode = Counter(emotions).most_common(1)[0][0]
+    
+    sentiments = [r.get("sentiment", "Neutral") for r in chunk_results]
+    sentiment_mode = Counter(sentiments).most_common(1)[0][0]
+    
+    # 세부 브레이크다운 병합
+    logic_breakdown = {}
+    clarity_breakdown = {}
+    appropriateness_breakdown = {}
+    
+    for r in chunk_results:
+        if isinstance(r.get("logic_breakdown"), dict):
+            logic_breakdown.update(r["logic_breakdown"])
+        if isinstance(r.get("clarity_breakdown"), dict):
+            clarity_breakdown.update(r["clarity_breakdown"])
+        if isinstance(r.get("appropriateness_breakdown"), dict):
+            appropriateness_breakdown.update(r["appropriateness_breakdown"])
+            
+    return {
+        "logic_score": int(logic_sum / count),
+        "clarity_score": int(clarity_sum / count),
+        "appropriateness_score": int(approp_sum / count),
+        "sentiment": sentiment_mode,
+        "sentiment_score": int(sent_sum / count),
+        "emotion_category": emotion_mode,
+        "ai_comment": merged_comment,
+        "logic_breakdown": logic_breakdown,
+        "clarity_breakdown": clarity_breakdown,
+        "appropriateness_breakdown": appropriateness_breakdown
+    }
+
+def evaluate_logic(transcript: str, pres_type: str, filler_count: int = 0, spm: int = 0) -> dict:
+    """
+    Gemini API로 논리흐름 평가 + AI 피드백 + 문장 교정을 수행한다.
+    core/gemini_client.py의 call_json을 통일 사용.
+    """
+    print(f"[NLP] Gemini API 키 로드: {'OK' if GEMINI_API_KEY else 'MISSING'}")
+
+    if GEMINI_API_KEY:
+        try:
+            from core.gemini_client import call_json, GEMINI_AVAILABLE
+            from core.enums import PresentationType
+
+            if not GEMINI_AVAILABLE:
+                print("[NLP] Gemini 클라이언트 초기화 실패 — 폴백으로 전환")
+                raise RuntimeError("Gemini 클라이언트 미사용 가능")
+
+            # 1. 발표 유형 정규화
+            mode = PresentationType.normalize(pres_type)
+
+            # 2. 대본 청킹 (4000자 기준)
+            chunks = _split_transcript(transcript)
+            print(f"[NLP] transcript {len(transcript)}자 → {len(chunks)}청크로 분할 (Gemini 호출 {len(chunks)}회 예정)")
+
+            chunk_results = []
+            for i, chunk in enumerate(chunks):
+                print(f"[NLP] 청크 {i + 1}/{len(chunks)} 평가 중 ({len(chunk)}자)")
+                prompt = _build_logic_prompt(mode.label_ko, chunk)
+                result = call_json(prompt)
+                
+                # 정제 및 정규화
+                if result:
+                    normalized = _normalize_logic_result(result, chunk)
+                    chunk_results.append(normalized)
+                else:
+                    print(f"[NLP] 청크 {i + 1} 응답이 비어있어 폴백 값 적용")
+                    chunk_results.append({
+                        "logic_score": 70,
+                        "clarity_score": 50,
+                        "appropriateness_score": 50,
+                        "sentiment": "Neutral",
+                        "sentiment_score": 50,
+                        "emotion_category": _classify_text_emotion(chunk),
+                        "ai_comment": "발표 청크의 논리적 피드백을 구성하지 못했습니다.",
+                        "logic_breakdown": {},
+                        "clarity_breakdown": {},
+                        "appropriateness_breakdown": {}
+                    })
+
+            # 3. 청크 결과 병합
+            merged_result = _merge_chunk_results(chunk_results, transcript)
+
+            # 4. corrections(문장 교정) 단일 호출 (최대 4000자만 사용)
+            corrections_input = transcript[:4000]
+            print(f"[NLP] corrections 단일 호출 진행 (입력 길이: {len(corrections_input)})")
+            corr_prompt = _build_corrections_prompt(mode.label_ko, corrections_input)
+            corr_res = call_json(corr_prompt)
+            
+            raw_corrections = []
+            if corr_res and isinstance(corr_res, dict):
+                cleaned_corr_res = _clean_repaired_logic_result(corr_res)
+                raw_corrections = cleaned_corr_res.get("corrections", [])
+                if not isinstance(raw_corrections, list):
+                    raw_corrections = []
+
+            # 무한 반복 오염 항목 필터링
+            valid_corrections = []
+            for item in raw_corrections:
+                if not isinstance(item, dict):
+                    continue
+                orig = item.get("original", "")
+                rev = item.get("revised", "")
+                reason = item.get("reason", "")
+                
+                if _is_invalid_repetition(orig) or _is_invalid_repetition(rev) or _is_invalid_repetition(reason):
+                    print(f"[NLP] 무한 반복 감지되어 교정 제안 제거: {repr(item)}")
+                    continue
+                
+                valid_corrections.append({
+                    "original": orig,
+                    "revised": rev,
+                    "reason": reason
+                })
+
+            merged_result["corrections"] = valid_corrections[:5]
+            merged_result["improved_script"] = merged_result["corrections"]
+            
+            return merged_result
 
         except Exception as e:
             import traceback
@@ -541,7 +844,6 @@ corrections에는 문법 오류, 어색한 표현, 발음 오인식으로 보이
     # ── Gemini 호출 실패 시 폴백: 계산된 수치 기반 요약 코멘트 ──
     mode_label = {"WEBCAM": "WEBCAM", "STAGE": "STAGE"}.get(pres_type, pres_type)
 
-    # SPM 기반 속도 판단
     if spm == 0:
         speed_comment = "발화 속도를 측정할 수 없었습니다."
     elif 270 <= spm <= 350:
@@ -569,6 +871,9 @@ corrections에는 문법 오류, 어색한 표현, 발음 오인식으로 보이
         "ai_comment": default_comment,
         "improved_script": [],
         "corrections": [],
+        "logic_breakdown": {},
+        "clarity_breakdown": {},
+        "appropriateness_breakdown": {}
     }
 
 def _generate_nlp_intervals(segments: list, spm_timeline: list, filler_timeline: list) -> list:

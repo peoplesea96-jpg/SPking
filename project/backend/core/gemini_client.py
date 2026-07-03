@@ -64,7 +64,7 @@ def _parse_json_robust(text: str) -> dict:
         try:
             repaired = _repair_json(text, return_objects=True)
             if isinstance(repaired, dict):
-                print("[Gemini] ⚠ JSON 손상 감지 → json-repair로 복구 성공")
+                print("[Gemini] [JSON 손상 감지] -> json-repair로 복구 성공")
                 return repaired
         except Exception:
             pass

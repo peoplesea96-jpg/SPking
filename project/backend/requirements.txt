@@ -6,6 +6,7 @@ pydantic-settings
 python-multipart
 python-jose[cryptography]
 passlib[bcrypt]
+bcrypt==4.0.1
 aiofiles
 opencv-python
 mediapipe
@@ -16,3 +17,8 @@ numpy
 python-dotenv
 yt-dlp
 pydub==0.25.1
+kiwipiepy
+youtube-transcript-api
+json-repair
+openai-whisper
+

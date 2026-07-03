@@ -37,10 +37,10 @@ try:
         mp_pose = mp.solutions.pose
         mp_drawing = mp.solutions.drawing_utils
     MEDIAPIPE_AVAILABLE = True
-    print("[CV] ✓ MediaPipe 로드 성공")
+    print("[CV] [OK] MediaPipe 로드 성공")
 except Exception as e:
     MEDIAPIPE_AVAILABLE = False
-    print(f"[CV] ⚠ MediaPipe 호환 불가 — Mock 모드로 동작 ({e})")
+    print(f"[CV] [Warning] MediaPipe 호환 불가 - Mock 모드로 동작 ({e})")
 
 
 def _smile_score_to_face_emotion(smile_score: float, tension_score: float) -> str:
